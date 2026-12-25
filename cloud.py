@@ -28,7 +28,7 @@ class Conflict(Exception):
 
 def today():
     """Каждую ночь в 4:00 по Астане сайт начинает с начальных данных: чужая смена пароля не закроет вход остальным."""
-    return time.strftime("day-%Y-%m-%d.db", time.gmtime(time.time() + 3600))
+    return time.strftime("state-%Y-%m-%d.db", time.gmtime(time.time() + 3600))
 
 
 def call(method, url, headers, body=None):
