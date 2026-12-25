@@ -1,0 +1,135 @@
+﻿activity_id,skill,branch,title,prerequisite_for
+GENAI-01,Генеративный ИИ,Orientation,What is Generative AI?,
+GENAI-02,Генеративный ИИ,Level I,Prompting Basics,Level 1
+GENAI-03,Генеративный ИИ,Level I,Image Generation,Level 1
+GENAI-04,Генеративный ИИ,Level I,AI Ethics and Copyright,Level 1
+GENAI-05,Генеративный ИИ,Level II,Build a Chatbot,Level 2
+GENAI-06,Генеративный ИИ,Level II,AI Mini Project,Level 2
+PRG-01,Программирование,Orientation,G Suite,
+PRG-02,Программирование,Orientation,Elements of Programming,
+PRG-03,Программирование,Level I,Programming Basics with JavaScript,Level 1
+PRG-04,Программирование,Level I,JavaScript: Control Flow,Level 1
+PRG-05,Программирование,Level I,Javascript Math is Weird,Level 1
+PRG-06,Программирование,Level I Bonus,Timing in JavaScript,
+PRG-07,Программирование,Level II,p5.js Library,Level 2
+PRG-08,Программирование,Level II,Matrix.js,Level 2
+PRG-09,Программирование,Level II,Basics of HTML & CSS,Level 2
+PRG-10,Программирование,Level II Bonus,Error Types,
+PRG-11,Программирование,Level II Bonus,Event-driven Programming,
+PRG-12,Программирование,Level II Bonus,Flowcharts & Algorithms,
+PRG-13,Программирование,Level II Bonus,Javascript + DOM,
+PRG-14,Программирование,Level II Bonus,Image Editor,
+PRG-15,Программирование,Level II Bonus,Construct a Brush,
+GAME-01,Разработка игр,Orientation,Platform Games,
+GAME-02,Разработка игр,Level I,Level Design: Prototype,Level 1
+GAME-03,Разработка игр,Level I,Mood in Games,Level 1
+GAME-04,Разработка игр,Level I,Lighting for Games,Level 1
+GAME-05,Разработка игр,Level I Bonus,Game Engines,
+GAME-06,Разработка игр,Level I Bonus,Textures,
+GAME-07,Разработка игр,After Level I Bonus,Revamping Monopoly,
+GAME-08,Разработка игр,After Level I Bonus,Lore in Game,
+GAME-09,Разработка игр,After Level I Bonus,AI Art for Games,
+GAME-10,Разработка игр,Level II,Stats & Triggers,Level 2
+GAME-11,Разработка игр,Level II,Video Game Stories,Level 2
+GAME-12,Разработка игр,Level II,Dialog in Games,Level 2
+GAME-13,Разработка игр,Level II Bonus,QTE,
+ROB-01,Робототехника,Orientation,What's a Robot?,
+ROB-02,Робототехника,Level I,Falling Bananas - The Beginning,Level 1
+ROB-03,Робототехника,Level I,Falling Bananas - The Middle,Level 1
+ROB-04,Робототехника,Level I,Falling Bananas - The End,Level 1
+ROB-05,Робототехника,Level I Bonus,Falling Bananas: The Sequel,
+ROB-06,Робототехника,Level II,Simulate a Bot: Basics,Level 2
+ROB-07,Робототехника,Level II,Simulate a Bot: Advanced,Level 2
+ROB-08,Робототехника,Level II,Problem Solving,Level 2
+ROB-09,Робототехника,Level II Bonus,What's a Calliope?,
+ROB-10,Робототехника,After Level II Bonus,Power On,
+ROB-11,Робототехника,After Level II Bonus,Programming Electronics,
+ROB-12,Робототехника,After Level II Bonus,Electronic System Design,
+FILM-01,Кинопроизводство,Orientation,Movie Magic,
+FILM-02,Кинопроизводство,Level I,Movie Genres,Level 1
+FILM-03,Кинопроизводство,Level I,"Staging, Blocking, Camera",Level 1
+FILM-04,Кинопроизводство,Level I,Storytelling through Storyboards,Level 1
+FILM-05,Кинопроизводство,Level I Bonus,Elements of Film,
+FILM-06,Кинопроизводство,Level I Bonus,Editing for Film,
+FILM-07,Кинопроизводство,Level I Bonus,One More Shot,
+FILM-08,Кинопроизводство,Level I Bonus,Think. Create.,
+FILM-09,Кинопроизводство,Level I Bonus,Sound & Music,
+FILM-10,Кинопроизводство,After Level I Bonus,Mockumentary,
+FILM-11,Кинопроизводство,After Level I Bonus,Responsible Reportage,
+FILM-12,Кинопроизводство,After Level I Bonus,Climate Fiction,
+FILM-13,Кинопроизводство,Level II,Shots and Composition,Level 2
+FILM-14,Кинопроизводство,Level II,Script to Screen,Level 2
+FILM-15,Кинопроизводство,Level II,Color in Film,Level 2
+FILM-16,Кинопроизводство,Level II Bonus,Construct a Shot,
+GD-01,Графический дизайн,Orientation,Signs and Symbols,
+GD-02,Графический дизайн,Level I,Pattern Design,Level 1
+GD-03,Графический дизайн,Level I,Poster Design,Level 1
+GD-04,Графический дизайн,Level I,Vectors,Level 1
+GD-05,Графический дизайн,Level I Bonus,Construct a Font,
+GD-06,Графический дизайн,Level I Bonus,Designing Icons,
+GD-07,Графический дизайн,After Level I Bonus,Gadget Infographic,
+GD-08,Графический дизайн,After Level I Bonus,Plant Poster,
+GD-09,Графический дизайн,After Level I Bonus,Design Your Energy-Saving Poster,
+GD-10,Графический дизайн,Level II,Visual Text,Level 2
+GD-11,Графический дизайн,Level II,Grids & Layouts,Level 2
+GD-12,Графический дизайн,Level II,Logo Design,Level 2
+GD-13,Графический дизайн,Level II Bonus,App Interface,
+GD-14,Графический дизайн,Level II Bonus,TUMO Phone,
+GD-15,Графический дизайн,Level II Bonus,Brand Identity,
+GD-16,Графический дизайн,Level II Bonus,Designing Ideas,
+GD-17,Графический дизайн,Level II Bonus,Design Time,
+ANI-01,Анимация,Orientation,Flipbooks,
+ANI-02,Анимация,Level I,2D Animation: The Creative Process,Level 1
+ANI-03,Анимация,Level I,The Principles of Animation,Level 1
+ANI-04,Анимация,Level I,Timing and Spacing,Level 1
+ANI-05,Анимация,Level I Bonus,Imagination Animation,
+ANI-06,Анимация,Level I Bonus,Construct a Pixilation,
+ANI-07,Анимация,Level I Bonus,Overshoot and Settle,
+ANI-08,Анимация,Level I Bonus,Anticipation,
+ANI-09,Анимация,After Level I Bonus,Stop Motion for Awareness,
+ANI-10,Анимация,After Level I Bonus,Junk-Motion Animation,
+ANI-11,Анимация,Level II,Create a Strong Pose,Level 2
+ANI-12,Анимация,Level II,Exaggeration,Level 2
+ANI-13,Анимация,Level II,Appeal,Level 2
+ANI-14,Анимация,Level II Bonus,Let's Animate,
+ANI-15,Анимация,Level II Bonus,Staging Animation,
+ANI-16,Анимация,After Level II Bonus,Acting in Animation,
+3D-01,3D-моделирование,Orientation,The 3D World,
+3D-02,3D-моделирование,Level I,3D Modeling Basics,Level 1
+3D-03,3D-моделирование,Level I,3D Puzzle,Level 1
+3D-04,3D-моделирование,Level I,Polygon: Behind the 3D Model,Level 1
+3D-05,3D-моделирование,Level I Bonus,3D Primitives,
+3D-06,3D-моделирование,Level I Bonus,3D Painting,
+3D-07,3D-моделирование,Level II,Digital Sculpting,Level 2
+3D-08,3D-моделирование,Level II,Brushes and 3D Sculpting,Level 2
+3D-09,3D-моделирование,Level II,Masking,Level 2
+3D-10,3D-моделирование,Level II Bonus,Organic Modeling,
+3D-11,3D-моделирование,Level II Bonus,Shapes and Sculpting,
+3D-12,3D-моделирование,After Level II Bonus,Lighting 3D Models,
+3D-13,3D-моделирование,After Level II Bonus,Next Steps in 3D,
+3D-14,3D-моделирование,After Level II Bonus,Construct a Building,
+MUS-01,Цифровая музыка,Orientation,Express Your Musicality,
+MUS-02,Цифровая музыка,Level I,Elements of Music,Level 1
+MUS-03,Цифровая музыка,Level I,Song Structure,Level 1
+MUS-04,Цифровая музыка,Level I,Time Signature,Level 1
+MUS-05,Цифровая музыка,Level I Bonus,Make Mine Music,
+MUS-06,Цифровая музыка,After Level I Bonus,Noise vs Music,
+MUS-07,Цифровая музыка,After Level I Bonus,AI Music for Games,
+MUS-08,Цифровая музыка,Level II,Music Genres,Level 2
+MUS-09,Цифровая музыка,Level II,Consonance & Dissonance,Level 2
+MUS-10,Цифровая музыка,Level II,"Notes, Scales, Chords",Level 2
+MUS-11,Цифровая музыка,Level II Bonus,Art of Sampling,
+MUS-12,Цифровая музыка,After Level II Bonus,Mix Balance,
+MUS-13,Цифровая музыка,After Level II Bonus,Secrets of Sound Engineers,
+MUS-14,Цифровая музыка,After Level II Bonus,Lyrics of a Song,
+MUS-15,Цифровая музыка,After Level II Bonus,Construct a Master,
+WEB-01,Веб-разработка,Orientation,What is HTML?,
+WEB-02,Веб-разработка,Level I,HTML - The Foundation of the Web,Level 1
+WEB-03,Веб-разработка,Level I,CSS - Giving the Web Some Style,Level 1
+WEB-04,Веб-разработка,Level I Bonus,Working with HTML Elements: Part 1,
+WEB-05,Веб-разработка,Level I Bonus,Working with HTML Elements: Part 2,
+WEB-06,Веб-разработка,Level II,Responsive Web Design and Bootstrap,Level 2
+MOT-01,Моушн-дизайн,Orientation,Design in Motion,
+MOT-02,Моушн-дизайн,Level I,Transforming a Story,Level 1
+MOT-03,Моушн-дизайн,Level I,Easing in Motion Graphics,Level 1
+MOT-04,Моушн-дизайн,Level I,Tell a Story in Motion Graphics,Level 1
