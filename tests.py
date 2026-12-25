@@ -5,11 +5,15 @@
 """
 import http.client
 import json
+import secrets
+import sqlite3
 import tempfile
 import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import cloud
 import core
 import server
 import store
@@ -116,12 +120,16 @@ class Security(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
-        store.DB_PATH = Path(cls.tmp.name) / "test.db"
         store.ROUNDS = 1000                              # быстрые хеши только для теста
         store.DUMMY_HASH = "1000$" + store.DUMMY_HASH.split("$", 1)[1]
-        store.init(core.data())
+        cls.prepare()
         cls.httpd = server.Server(("127.0.0.1", 0), server.Handler)
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def prepare(cls):
+        store.DB_PATH = Path(cls.tmp.name) / "test.db"
+        store.init(core.data())
 
     @classmethod
     def tearDownClass(cls):
@@ -187,22 +195,33 @@ class Security(unittest.TestCase):
         self.assertEqual(c.post("/api/login", username="nobody", password="x")[1],
                          c.post("/api/login", username="maybe", password="x")[1])
 
-    def test_hosting(self):
-        """На сайте cookie только для HTTPS, а адрес посетителя берётся из заголовка прокси. Локально заголовку не верим."""
-        def bad_login(ip):
-            c = self.client()
-            c.call("POST", "/api/login", {"username": "nobody" + ip, "password": "x"}, {"CF-Connecting-IP": ip})
-            return ip in server.LOGIN_IP.fails
-        self.assertFalse(bad_login("198.51.100.1"))
+    def test_site_mode(self):
+        """На сайте cookie только для HTTPS, а адрес посетителя берётся из заголовка Vercel. Локально заголовку не верим."""
+        def counted(ip):
+            self.client().call("POST", "/api/login", {"username": "nobody" + ip, "password": "x"}, {"X-Real-IP": ip})
+            with store.db() as con:
+                return con.execute("SELECT COUNT(*) FROM attempt WHERE key=?", ("ip:" + ip,)).fetchone()[0]
+        self.assertEqual(counted("198.51.100.1"), 0)
         self.assertNotIn("Secure", self.client("alikhan.abenov").last_cookie)
-        self.httpd.hosting = self.httpd.https = True
+        server.Handler.https, server.Handler.ip_header = True, "X-Real-IP"
         try:
-            self.assertTrue(bad_login("198.51.100.2"))
+            self.assertEqual(counted("198.51.100.2"), 1)
             c = self.client("alikhan.abenov")
             self.assertIn("; Secure", c.last_cookie)
             self.assertIn("max-age", c.headers["Strict-Transport-Security"])
         finally:
-            self.httpd.hosting = self.httpd.https = False
+            server.Handler.https, server.Handler.ip_header = False, None
+
+    def test_parallel(self):
+        """Параллельные запросы не теряют изменения и не обходят защиту от подбора."""
+        name = core.data().accounts[10]["username"]
+        with ThreadPoolExecutor(8) as pool:
+            codes = list(pool.map(lambda _: self.client().login(name, "bad"), range(8)))
+        self.assertLessEqual(codes.count(401), 5, codes)
+        kid = self.client(core.data().accounts[11]["username"])
+        with ThreadPoolExecutor(3) as pool:
+            made = list(pool.map(lambda _: self.link(kid)["token"], range(3)))
+        self.assertEqual(len(kid.call("GET", "/api/me")[1]["links"]), len(set(made)))
 
     def test_password_change(self):
         name = core.data().accounts[21]["username"]
@@ -286,6 +305,28 @@ class Security(unittest.TestCase):
         self.assertEqual(c.post("/api/center/login", code=server.CENTER_CODE)[0], 200)
         self.assertEqual(len(c.call("GET", "/api/center")[1]["learners"]), 60)
         self.assertEqual(self.client("alikhan.abenov").call("GET", "/api/center")[0], 401)
+
+
+@unittest.skipUnless(hasattr(sqlite3.Connection, "deserialize"), "режим сайта работает с Python 3.11")
+class Site(Security):
+    """Те же проверки в режиме сайта: вместо Vercel Blob словарь с такими же правилами записи."""
+
+    @classmethod
+    def prepare(cls):
+        files, lock = {}, threading.Lock()
+
+        def put(name, data, version=None):
+            with lock:
+                if (files[name][1] if name in files else None) != version:
+                    raise cloud.Conflict
+                files[name] = data, secrets.token_hex(8)
+        cls.real = cloud.ON, cloud.get, cloud.put
+        cloud.ON, cloud.get, cloud.put = True, files.get, put
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        cloud.ON, cloud.get, cloud.put = cls.real
 
 
 if __name__ == "__main__":

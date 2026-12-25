@@ -2,7 +2,7 @@
 """«Мой путь в TUMO»: веб-сервер на стандартной библиотеке Python 3.8+.
 
 Запуск: python3 server.py    Полный сброс к начальным данным: python3 server.py --reset
-На хостинге (см. render.yaml): python3 server.py --init при сборке, python3 server.py --hosting для запуска.
+На Vercel этот же код запускает api/index.py, а базу хранит cloud.py.
 """
 import sys
 
@@ -12,6 +12,7 @@ if sys.version_info < (3, 8):
 import argparse
 import json
 import os
+import random
 import re
 import secrets
 import socket
@@ -19,12 +20,12 @@ import socketserver
 import threading
 import time
 import webbrowser
-from collections import defaultdict
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import cloud
 import core
 import store
 
@@ -43,7 +44,7 @@ HOUR, DAY = 3600, 86400
 IDLE = {"learner": 2 * HOUR, "parent": 30 * DAY, "center": 2 * HOUR}
 MAX_AGE = {"learner": 12 * HOUR, "parent": 30 * DAY, "center": 8 * HOUR}
 LINK_DAYS, MAX_LINKS, MAX_BODY = (7, 30, 90), 5, 10_000
-# Код кабинета центра: на хостинге его задают в настройках сервера, иначе он новый при каждом запуске
+# Код кабинета центра: для сайта его задают в настройках Vercel, иначе он новый при каждом запуске
 OWN_CENTER_CODE = os.environ.get("CENTER_CODE", "").strip().lower()
 CENTER_CODE = OWN_CENTER_CODE if 8 <= len(OWN_CENTER_CODE) <= 40 else "-".join(secrets.token_hex(2) for _ in range(3))
 
@@ -55,29 +56,30 @@ class ApiError(Exception):
 
 
 class Limiter:
-    """Защита от перебора: после limit неудач за window секунд ключ ждёт окончания окна."""
+    """Защита от перебора: после limit неудач за window секунд ключ ждёт окончания окна. Счётчик лежит в базе."""
 
-    def __init__(self, limit, window):
-        self.limit, self.window = limit, window
-        self.fails, self.lock = defaultdict(list), threading.Lock()
+    def __init__(self, name, limit, window):
+        self.name, self.limit, self.window = name, limit, window
 
-    def take(self, key):
-        """Попытка засчитывается заранее, поэтому параллельные запросы лимит не обходят."""
-        with self.lock:
-            now = time.time()
-            recent = [t for t in self.fails[key] if now - t < self.window]
-            self.fails[key] = recent
-            if len(recent) >= self.limit:
-                raise ApiError(429, "too_many", wait=int(self.window - (now - recent[0])) + 1)
-            recent.append(now)
+    def take(self, con, key):
+        """Попытка записывается заранее и сразу, поэтому её не отменит ни отказ, ни параллельный запрос."""
+        key, now = "%s:%s" % (self.name, key), time.time()
+        con.commit()
+        con.execute("BEGIN IMMEDIATE")
+        con.execute("DELETE FROM attempt WHERE at < ?", (now - 900,))
+        recent = [r["at"] for r in con.execute("SELECT at FROM attempt WHERE key=? AND at>? ORDER BY at", (key, now - self.window))]
+        if len(recent) < self.limit:
+            con.execute("INSERT INTO attempt VALUES (?,?)", (key, now))
+        con.commit()
+        if len(recent) >= self.limit:
+            raise ApiError(429, "too_many", wait=int(self.window - (now - recent[0])) + 1)
 
-    def clear(self, key):
-        with self.lock:
-            self.fails.pop(key, None)
+    def clear(self, con, key):
+        con.execute("DELETE FROM attempt WHERE key=?", ("%s:%s" % (self.name, key),))
 
 
-LOGIN_USER, LOGIN_IP = Limiter(5, 120), Limiter(40, 300)
-PIN_TRIES, CODE_TRIES, CENTER_TRIES = Limiter(5, 900), Limiter(10, 600), Limiter(5, 120)
+LOGIN_USER, LOGIN_IP = Limiter("login", 5, 120), Limiter("ip", 40, 300)
+PIN_TRIES, CODE_TRIES, CENTER_TRIES = Limiter("pin", 5, 900), Limiter("code", 10, 600), Limiter("center", 5, 120)
 
 
 def text(body, key, limit=200):
@@ -138,7 +140,8 @@ def find_session(con, kind, token):
     if now - row["seen"] > IDLE[kind] or now - row["created"] > MAX_AGE[kind]:
         con.execute("DELETE FROM session WHERE token_hash=?", (row["token_hash"],))
         return None
-    con.execute("UPDATE session SET seen=? WHERE token_hash=?", (now, row["token_hash"]))
+    if now - row["seen"] > 300:                 # не пишем в базу на каждый запрос
+        con.execute("UPDATE session SET seen=? WHERE token_hash=?", (now, row["token_hash"]))
     return row
 
 
@@ -198,7 +201,7 @@ def pair_filter(lid, other):
 
 def friend_add(con, session, body):
     lid = session["learner_id"]
-    CODE_TRIES.take(lid)
+    CODE_TRIES.take(con, lid)
     code = text(body, "code", 20).upper().replace(" ", "")
     if len(code) == 8:
         code = code[:4] + "-" + code[4:]
@@ -208,7 +211,7 @@ def friend_add(con, session, body):
                                     (lid, other, other, lid)).fetchone()
     if not other or blocked or other == lid:       # о блокировке не сообщаем
         raise ApiError(404, "code_unknown")
-    CODE_TRIES.clear(lid)
+    CODE_TRIES.clear(con, lid)
     where, args = pair_filter(lid, other)
     old = con.execute("SELECT * FROM friendship WHERE " + where, args).fetchone()
     if old and old["status"] == "pending" and old["to_id"] == lid:      # встречная заявка
@@ -272,10 +275,11 @@ def change_password(con, session, body):
     if not isinstance(old, str) or not isinstance(new, str) or len(old) > 200 or len(new) > 200:
         raise ApiError(400, "bad_request")
     acc = con.execute("SELECT * FROM account WHERE learner_id=?", (lid,)).fetchone()
-    LOGIN_USER.take("change:" + lid)
+    LOGIN_USER.take(con, "change:" + lid)
     if not store.check_hash(old, acc["pass_hash"]):
         raise ApiError(403, "wrong_password")
-    LOGIN_USER.clear("change:" + lid)
+    LOGIN_USER.clear(con, "change:" + lid)
+    con.commit()                                # пароль верный: счётчик обнуляем, даже если новый не подойдёт
     me = core.data().learners[lid]
     names = [me["first_name"].lower(), me["last_name"].lower(), *acc["username"].split(".")]
     if new == old or weak_password(new, names):
@@ -351,16 +355,14 @@ def parent_children(con, session):
 class Handler(BaseHTTPRequestHandler):
     server_version, sys_version = "TUMO", ""
     timeout = 20
+    https, ip_header = False, None              # на сайте их меняет api/index.py
 
     def log_message(self, *args):
         pass                                    # адреса и пути в журнал не пишем
 
     def client_ip(self):
-        """На хостинге соединение приходит от прокси, адрес посетителя он пишет в заголовок. Локально заголовку не верим."""
-        if self.server.hosting:
-            forwarded = self.headers.get("X-Forwarded-For", "").split(",")[-1].strip()
-            return self.headers.get("CF-Connecting-IP") or forwarded or self.client_address[0]
-        return self.client_address[0]
+        """На сайте соединение приходит от Vercel, адрес посетителя он пишет в заголовок. Локально заголовкам не верим."""
+        return self.ip_header and self.headers.get(self.ip_header) or self.client_address[0]
 
     def cookie(self, name):
         try:
@@ -370,6 +372,9 @@ class Handler(BaseHTTPRequestHandler):
         return jar[name].value if name in jar else None
 
     def send(self, status, kind, payload, cookies=()):
+        self.reply = status, kind, payload, cookies         # уйдёт, когда изменения уже записаны в базу
+
+    def write_reply(self, status, kind, payload, cookies):
         self.send_response(status)
         headers = {
             "Content-Type": kind, "Content-Length": str(len(payload)), "Cache-Control": "no-store",
@@ -378,7 +383,7 @@ class Handler(BaseHTTPRequestHandler):
             "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
             "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
             "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Resource-Policy": "same-origin"}
-        if self.server.https:
+        if self.https:
             headers["Strict-Transport-Security"] = "max-age=31536000"
         for key, value in headers.items():
             self.send_header(key, value)
@@ -392,7 +397,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send(status, "application/json; charset=utf-8", json.dumps(body, ensure_ascii=False).encode(), cookies)
 
     def set_cookie(self, kind, token):
-        secure = "; Secure" if self.server.https else ""
+        secure = "; Secure" if self.https else ""
         age = MAX_AGE[kind] if token else 0
         return "tumo_%s=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=%d%s" % (kind, token, age, secure)
 
@@ -403,15 +408,27 @@ class Handler(BaseHTTPRequestHandler):
         return found
 
     def run(self, action):
+        self.body = None
+        for attempt in range(6):
+            self.reply = None
+            try:
+                action()
+            except ApiError as e:
+                self.json(e.body, e.status)
+            except cloud.Conflict:                  # другой запрос записал раньше: повторяем на свежих данных
+                self.json({"error": "server"}, 503)
+                time.sleep(random.uniform(0.05, 0.2) * (attempt + 1))
+                continue
+            except (BrokenPipeError, ConnectionResetError, TimeoutError):
+                return
+            except Exception as e:                  # подробности остаются в терминале
+                print("Ошибка:", type(e).__name__, e, file=sys.stderr)
+                self.json({"error": "server"}, 500)
+            break
         try:
-            action()
-        except ApiError as e:
-            self.json(e.body, e.status)
+            self.write_reply(*self.reply)
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             pass
-        except Exception as e:                  # подробности остаются в терминале
-            print("Ошибка:", type(e).__name__, e, file=sys.stderr)
-            self.json({"error": "server"}, 500)
 
     def do_GET(self):
         self.run(self.get)
@@ -442,6 +459,8 @@ class Handler(BaseHTTPRequestHandler):
         raise ApiError(404, "not_found")
 
     def read_body(self):
+        if self.body is not None:               # повтор запроса: тело уже прочитано
+            return self.body
         # Чужой сайт не сможет отправить запрос от имени ученика (CSRF)
         origin = self.headers.get("Origin")
         if (origin and urlsplit(origin).netloc != self.headers.get("Host")) or \
@@ -457,6 +476,7 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(400, "bad_request")
         if not isinstance(body, dict):
             raise ApiError(400, "bad_request")
+        self.body = body
         return body
 
     def post(self):
@@ -464,11 +484,11 @@ class Handler(BaseHTTPRequestHandler):
         if url == "/api/login":
             return self.login(body, ip)
         if url == "/api/center/login":
-            CENTER_TRIES.take(ip)
-            if not secrets.compare_digest(text(body, "code", 40).lower().encode(), CENTER_CODE.encode()):
-                raise ApiError(401, "wrong_code")
-            CENTER_TRIES.clear(ip)
             with store.db() as con:
+                CENTER_TRIES.take(con, ip)
+                if not secrets.compare_digest(text(body, "code", 40).lower().encode(), CENTER_CODE.encode()):
+                    raise ApiError(401, "wrong_code")
+                CENTER_TRIES.clear(con, ip)
                 token = open_session(con, "center")
             return self.json({"ok": True}, cookies=[self.set_cookie("center", token)])
         with store.db() as con:
@@ -499,28 +519,29 @@ class Handler(BaseHTTPRequestHandler):
         username, password = text(body, "username", 80).lower(), body.get("password")
         if not isinstance(password, str) or len(password) > 200:
             raise ApiError(400, "bad_request")
-        LOGIN_IP.take(ip)
-        LOGIN_USER.take(username)
         device = device_name(self.headers.get("User-Agent", ""))
         with store.db() as con:
+            LOGIN_IP.take(con, ip)
+            LOGIN_USER.take(con, username)
             acc = con.execute("SELECT * FROM account WHERE username=?", (username,)).fetchone()
         ok = store.check_hash(password, acc["pass_hash"] if acc else store.DUMMY_HASH) and acc is not None
         with store.db() as con:
             if acc:
                 con.execute("INSERT INTO login_log VALUES (?,?,?,?)", (acc["learner_id"], store.now(), int(ok), device))
-            token = open_session(con, "learner", acc["learner_id"], device) if ok else None
+            if ok:
+                LOGIN_USER.clear(con, username)
+                LOGIN_IP.clear(con, ip)
+                token = open_session(con, "learner", acc["learner_id"], device)
         if not ok:
             raise ApiError(401, "wrong_login")      # одинаково для неверного логина и пароля
-        LOGIN_USER.clear(username)
-        LOGIN_IP.clear(ip)
         self.json({"ok": True}, cookies=[self.set_cookie("learner", token)])
 
     def parent_open(self, con, body):
         row = link_by_token(con, body)
-        PIN_TRIES.take(row["id"])
+        PIN_TRIES.take(con, row["id"])
         if not store.check_hash(text(body, "pin", 10), row["pin_hash"]):
             raise ApiError(401, "wrong_pin")
-        PIN_TRIES.clear(row["id"])
+        PIN_TRIES.clear(con, row["id"])
         con.execute("UPDATE link SET opens=opens+1, last_open=? WHERE id=?", (store.now(), row["id"]))
         old = find_session(con, "parent", self.cookie("tumo_parent"))
         token = open_session(con, "parent")
@@ -536,7 +557,6 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
-    https = hosting = False
     allow_reuse_address = os.name != "nt"       # в Windows иначе не заметить, что порт занят
 
     def server_bind(self):
@@ -562,21 +582,11 @@ def main():
     p.add_argument("--https", action="store_true", help="указать, если сервер стоит за HTTPS")
     p.add_argument("--reset", action="store_true", help="вернуть начальные пароли, друзей и ссылки")
     p.add_argument("--no-browser", action="store_true")
-    p.add_argument("--init", action="store_true", help="только создать базу и выйти: шаг сборки на хостинге")
-    p.add_argument("--hosting", action="store_true", help="запуск на хостинге: порт из переменной PORT, сайт за HTTPS")
     args = p.parse_args()
     for stream in (sys.stdout, sys.stderr):             # консоль Windows может не знать кириллицу
         stream.reconfigure(errors="replace")
     print("Готовлю базу...", flush=True)
     store.init(core.data(), args.reset)
-    if args.init:
-        return print("База готова.")
-    if args.hosting:
-        httpd = Server(("0.0.0.0", int(os.environ.get("PORT", 10000))), Handler)
-        httpd.https = httpd.hosting = True
-        print("Сайт запущен. Код кабинета центра:",
-              "задан в настройках" if CENTER_CODE == OWN_CENTER_CODE else CENTER_CODE, flush=True)
-        return httpd.serve_forever()
     for port in range(args.port, args.port + 20):       # порт занят: берём следующий
         try:
             httpd = Server((args.host, port), Handler)
@@ -585,7 +595,7 @@ def main():
             continue
     else:
         sys.exit("Нет свободного порта, укажите другой: python3 server.py --port 9000")
-    httpd.https = args.https
+    Handler.https = args.https
     address = "http://localhost:%d" % port
     print("\n  Кабинет ученика:  %s\n  Кабинет центра:   %s/center   код: %s\n\n  Остановить: Ctrl+C\n"
           % (address, address, CENTER_CODE), flush=True)

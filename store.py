@@ -12,6 +12,9 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
+import cloud
+import core
+
 DB_PATH = Path(__file__).resolve().parent / "var" / "app.db"
 ROUNDS = 300_000
 
@@ -27,6 +30,7 @@ CREATE TABLE parent_access (session_hash TEXT NOT NULL, link_id INTEGER NOT NULL
 CREATE TABLE friendship (id INTEGER PRIMARY KEY, from_id TEXT NOT NULL, to_id TEXT NOT NULL, status TEXT NOT NULL,
   since TEXT NOT NULL, UNIQUE (from_id, to_id));
 CREATE TABLE block (owner TEXT NOT NULL, target TEXT NOT NULL, PRIMARY KEY (owner, target));
+CREATE TABLE attempt (key TEXT NOT NULL, at REAL NOT NULL);
 CREATE TABLE login_log (learner_id TEXT NOT NULL, at INTEGER NOT NULL, ok INTEGER NOT NULL, device TEXT);
 """
 
@@ -63,6 +67,10 @@ def new_friend_code():
 
 @contextmanager
 def db():
+    if cloud.ON:                        # сайт на Vercel: база лежит в хранилище
+        with cloud.db(lambda: build(core.data())) as con:
+            yield con
+        return
     con = sqlite3.connect(str(DB_PATH), timeout=10)
     con.row_factory = sqlite3.Row
     try:
@@ -72,19 +80,10 @@ def db():
         con.close()
 
 
-def init(data, reset=False):
-    """Создаёт базу при первом запуске: переносит логины и дружбу из CSV."""
-    if reset and DB_PATH.exists():
-        DB_PATH.unlink()
-    if DB_PATH.exists():
-        return
-    DB_PATH.parent.mkdir(exist_ok=True)
+def fill(con, data):
+    """Начальные данные: логины с хешами паролей и дружба из CSV."""
     with ThreadPoolExecutor() as pool:
         hashes = list(pool.map(lambda a: make_hash(a["password"]), data.accounts))
-    draft = DB_PATH.with_suffix(".tmp")  # прерванный первый запуск не оставит пустую базу
-    if draft.exists():
-        draft.unlink()
-    con = sqlite3.connect(str(draft))
     con.executescript(SCHEMA)
     con.executemany("INSERT INTO account (learner_id, username, pass_hash, friend_code) VALUES (?,?,?,?)",
                     [(a["learner_id"], a["username"], h, new_friend_code())
@@ -92,6 +91,27 @@ def init(data, reset=False):
     con.executemany("INSERT INTO friendship (from_id, to_id, status, since) VALUES (?,?,?,?)",
                     [(f["learner_id"], f["friend_id"], f["status"], f["since"]) for f in data.friends])
     con.commit()
+
+
+def build(data):
+    """Начальная база одним куском байтов, для хранилища Vercel."""
+    con = sqlite3.connect(":memory:")
+    fill(con, data)
+    return con.serialize()
+
+
+def init(data, reset=False):
+    """Создаёт базу при первом запуске: переносит логины и дружбу из CSV."""
+    if reset and DB_PATH.exists():
+        DB_PATH.unlink()
+    if DB_PATH.exists():
+        return
+    DB_PATH.parent.mkdir(exist_ok=True)
+    draft = DB_PATH.with_suffix(".tmp")  # прерванный первый запуск не оставит пустую базу
+    if draft.exists():
+        draft.unlink()
+    con = sqlite3.connect(str(draft))
+    fill(con, data)
     con.close()
     draft.chmod(0o600)
     draft.replace(DB_PATH)
