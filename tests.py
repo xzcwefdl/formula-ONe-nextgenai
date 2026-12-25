@@ -179,6 +179,8 @@ class Security(unittest.TestCase):
         c = self.client("temirlan.serikov")
         self.assertIn("HttpOnly", c.last_cookie)
         self.assertIn("SameSite=Strict", c.last_cookie)
+        self.assertEqual(c.call("GET", "/fonts/cyrillic-400.woff2")[0], 200)
+        self.assertEqual(c.call("GET", "/fonts/LICENSE.txt")[0], 404)          # только файлы из списка
         c.call("GET", "/")
         self.assertIn("script-src 'self'", c.headers["Content-Security-Policy"])
         self.assertEqual(c.call("POST", "/api/settings", {"new_code": True}, {"Origin": "https://evil.example"})[0], 403)

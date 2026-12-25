@@ -24,6 +24,34 @@ function h(tag, props, ...kids) {
   return el;
 }
 
+/** Иконка из простых фигур: [тег, свойства]. Класс b рисует светлую часть. */
+const ICONS = {
+  home: [["path", { d: "M4 11 12 4l8 7v9H4z", class: "b" }], ["path", { d: "M2.5 11.5 12 3l9.5 8.5-1.6 1.7L12 6.200 4.100 13.200z" }], ["rect", { x: 10, y: 14, width: 4, height: 6 }]],
+  path: [["path", { d: "M6 18V6h12", class: "l" }], ["circle", { cx: 6, cy: 18, r: 3.6 }], ["circle", { cx: 6, cy: 6, r: 3.6, class: "b" }], ["circle", { cx: 18, cy: 6, r: 3.6 }]],
+  schedule: [["circle", { cx: 12, cy: 12, r: 9, class: "b" }], ["path", { d: "M12 6.500V12l3.800 2.300", class: "s" }]],
+  friends: [["circle", { cx: 16.5, cy: 9, r: 3, class: "b" }], ["path", { d: "M12 19c0-3.500 2-5.500 4.500-5.500S21.500 15.500 21.500 19z", class: "b" }], ["circle", { cx: 9, cy: 8, r: 3.6 }], ["path", { d: "M2.500 20c0-4.200 2.800-6.800 6.500-6.800s6.500 2.600 6.500 6.800z" }]],
+  parents: [["rect", { x: 3, y: 5, width: 18, height: 14, rx: 3, class: "b" }], ["path", { d: "M12 16.500 8.300 13a2.300 2.300 0 0 1 3.300-3.200l.4.4.4-.4a2.300 2.300 0 0 1 3.300 3.200z" }]] };
+function svgNode(tag, props, ...kids) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(props)) el.setAttribute(k, v);
+  el.append(...kids);
+  return el;
+}
+const icon = (name) => svgNode("svg", { viewBox: "0 0 24 24", class: "icon", "aria-hidden": "true" }, ...ICONS[name].map(([tag, props]) => svgNode(tag, props)));
+
+// У каждого направления свой цвет, он один и тот же на всех экранах (цвета в style.css, классы c0-c10)
+const SKILL_ORDER = ["Генеративный ИИ", "Программирование", "Разработка игр", "Робототехника", "Кинопроизводство", "Графический дизайн", "Анимация", "3D-моделирование", "Цифровая музыка", "Веб-разработка", "Моушн-дизайн"];
+const skillClass = (skill) => ".c" + Math.max(0, SKILL_ORDER.indexOf(skill));
+const skillLabel = (skill) => h("span.skill" + skillClass(skill), null, skillName(skill));
+
+/** Рисунок «траектория» для экрана входа: кольца направлений на общей линии. */
+function trajectory() {
+  const dots = [[70, 60, 8, "full"], [70, 150, 8, "ring"], [70, 240, 8, "ring"], [190, 240, 3, "full"], [190, 330, 3, "ring"], [190, 420, 3, "full"], [310, 420, 9, "ring"], [310, 510, 9, "full"], [430, 510, 2, "ring"], [430, 600, 2, "ring"]];
+  const line = svgNode("path", { d: "M70 0V215q0 25 25 25h70q25 0 25 25v130q0 25 25 25h70q25 0 25 25v40q0 25 25 25h70q25 0 25 25V680", class: "way" });
+  return svgNode("svg", { viewBox: "0 0 500 680", class: "trajectory", "aria-hidden": "true", preserveAspectRatio: "xMidYMid slice" }, line,
+    ...dots.flatMap(([x, y, c, kind]) => [svgNode("circle", { cx: x, cy: y, r: 30, class: `c${c} ${kind}` }), svgNode("circle", { cx: x, cy: y, r: 9, class: `c${c} dot-${kind}` })]));
+}
+
 async function api(url, body) {
   let res, data;
   try {
@@ -167,7 +195,9 @@ function openDialog(title, body, onclose) {
 // ---------- вход ----------
 
 function shell(cls, ...kids) {
-  return h("div.gate." + cls, null, h("header.gate-top", null, h("span.brand", null, h("i"), t("app")), langButton()), h("main", null, kids));
+  $app.className = "";
+  return h("div.gate." + cls, null, h("div.gate-art", null, trajectory()),
+    h("div.gate-side", null, h("header.gate-top", null, h("span.brand", null, h("i"), t("app")), langButton()), h("main", null, kids), h("p.gate-note", null, t("demo_note"))));
 }
 function renderLogin(message) {
   document.title = t("app");
@@ -193,12 +223,14 @@ function renderLearner(keepScroll) {
   document.documentElement.lang = LANG ? "kk" : "ru";
   document.title = (page === "portfolio" ? t("portfolio") : t("nav_" + page)) + " · " + t("app");
   const incoming = me.friends.incoming.length;
+  $app.className = "cabinet";
   $app.replaceChildren(
     h("header.top", null,
       h("a.brand", { href: "#home" }, h("i"), h("span", null, t("app"))),
       h("nav", { "aria-label": t("app") }, NAV.map((n) => h("a", { href: "#" + n, "aria-current": n === page && "page" },
-        t("nav_" + n), n === "friends" && incoming > 0 && h("b.badge", null, String(incoming))))),
+        icon(n), h("span", null, t("nav_" + n)), n === "friends" && incoming > 0 && h("b.badge", null, String(incoming))))),
       langButton(),
+      h("p.who", null, h("strong", null, me.profile.first_name + " " + me.profile.last_name), h("span", null, t("coach") + ": " + me.profile.coach)),
       h("a.avatar", { href: "#me", "aria-label": t("nav_me"), "aria-current": page === "me" && "page" }, me.profile.first_name[0] + me.profile.last_name[0])),
     h("main.page." + page, { tabindex: "-1" }, PAGES[page]()),
     h("footer", null, t("data_date")));
@@ -252,7 +284,7 @@ function stepsBlock() {
 
 const prereqLine = (p) => h("span.prereq", null, meter(p.done, p.total), " " + t("prereqs") + ": " + t("prereqs_done", { a: p.done, b: p.total }));
 function workshopFact(w, prereqs) {
-  return [h("strong", null, w.title), h("small", null, `${skillName(w.skill)} · ${daysText(w.days)}, ${w.time} · ${placeText(w)}`),
+  return [h("strong.ws" + skillClass(w.skill), null, w.title), h("small", null, `${skillName(w.skill)} · ${daysText(w.days)}, ${w.time} · ${placeText(w)}`),
     h("small", null, `${dateText(w.start_date)} – ${dateText(w.end_date)} · ${t("leader")}: ${w.workshop_leader}`),
     prereqs && h("a.small", { href: "#path" }, prereqLine(prereqs))];
 }
@@ -280,7 +312,7 @@ function pageHome() {
         [t("next_ws"), me.next ? workshopFact(me.next, me.next_prereqs) : t("no_next")],
         [t("passed_ws"), h("a.big", { href: "#portfolio" }, String(me.completed))],
         [t("stage"), p.stage],
-        [t("skills"), p.skills.length ? h("ul.plain", null, p.skills.map((s) => h("li", null, skillName(s)))) : t("skills_later")],
+        [t("skills"), p.skills.length ? h("ul.plain", null, p.skills.map((s) => h("li", null, skillLabel(s)))) : t("skills_later")],
         [t("coach"), p.coach],
         [t("pair"), `${daysText(p.pair_days)}, ${p.pair_time}`]]))))];
 }
@@ -367,12 +399,12 @@ function pagePath() {
   const onb = me.orientation && (() => {
     const done = me.orientation.filter((o) => o.done).length;
     return section(t("onb_title"), h("p", null, h("strong", null, t("onb_done", { a: done, b: 11 - done })), " ", t("onb_note", { coach: me.profile.coach })),
-      h("ul.acts", null, me.orientation.map((o) => h("li.act." + (o.done ? "award" : "none"), null, h("span.mark", { "aria-hidden": "true" }),
+      h("ul.acts", null, me.orientation.map((o) => h("li.act." + (o.done ? "award" : "none") + skillClass(o.skill), null, h("span.mark", { "aria-hidden": "true" }),
         h("div", null, h("span", null, skillName(o.skill)), h("small", null, o.items.map((i) => i.title).join(", "))), h("span.state", null, t(o.done ? "s_award" : "s_none"))))));
   })();
   const levelBlock = (s, l) => {
     const ws = s.workshops.filter((w) => w.level === l.level);
-    return h("details.level" + (l.ready ? ".ready" : ""), { "data-key": s.skill + l.level, open: l.items.some((i) => ["reject", "blocked"].includes(i.state))
+    return h("details.level" + (l.ready ? ".ready" : l.done ? ".some" : ""), { "data-key": s.skill + l.level, open: l.items.some((i) => ["reject", "blocked"].includes(i.state))
         || (me.next && me.next.skill === s.skill && me.next.level === l.level && !l.ready) },
       h("summary", null, h("span.knob", { "aria-hidden": "true" }), h("strong", null, t("level", { n: l.level })),
         l.total ? h("span.count", null, meter(l.done, l.total), " ", t("prereqs_done", { a: l.done, b: l.total })) : h("span.count", null, t("level_empty")),
@@ -381,7 +413,7 @@ function pagePath() {
   };
   return [h("h1", null, t("nav_path")), onb,
     me.path.length > 0 && h("p.lead", null, t("path_lead")),
-    h("div.tracks", null, me.path.map((s) => h("section.track", null, h("h2", null, skillName(s.skill)), s.levels.map((l) => levelBlock(s, l)),
+    h("div.tracks", null, me.path.map((s) => h("section.track" + skillClass(s.skill), null, h("h2", null, skillName(s.skill)), s.levels.map((l) => levelBlock(s, l)),
       h("details.extra", { "data-key": s.skill + "x" }, h("summary", null, t("extra", { a: s.extra.filter((a) => a.state === "award").length, b: s.extra.length })), h("ul.acts", null, s.extra.map(activityRow)))))),
     me.january.length > 0 && section(t("jan_title"), h("p.hint", null, t("jan_lead", { coach: me.profile.coach })), h("ul.rows", null, me.january.map(januaryRow))),
     section(t("my_workshops"),
@@ -570,6 +602,7 @@ function renderParent() {
   const k = kids[kidIndex], name = (c) => c.first_name + " " + c.last_name, weekTitle = t("p_week", { a: dateText(k.week.from), b: dateText(k.week.to) });
   document.documentElement.lang = LANG ? "kk" : "ru"; document.title = t("p_title");
   const pick = (i) => { kidIndex = i; renderParent(); };
+  $app.className = "";
   const lines = parentWeek(k), onbDone = k.orientation && k.orientation.filter((o) => o.done).length;
   $app.replaceChildren(h("header.top.parent", null, h("span.brand", null, h("i"), h("span", null, t("p_title"))), langButton()),
     h("main.page", null,
@@ -580,7 +613,7 @@ function renderParent() {
       h("div.columns", null, h("div", null,
         lines.length > 0 && section(weekTitle, h("ul.week", null, lines.map((l) => h("li", null, l))), h("button.btn.quiet.no-print", { type: "button", onclick: () => copyText([name(k), weekTitle, ...lines].join("\n")) }, t("p_week_copy")), h("p.hint", null, t("p_week_hint"))),
         k.orientation && section(t("p_onb"), h("p", null, t("p_onb_left", { a: onbDone, b: 11 - onbDone })), meter(onbDone, 11)),
-        k.path && k.path.length > 0 && section(t("sec_activities"), k.path.map((s) => h("div.ptrack", null, h("h3", null, skillName(s.skill)), s.levels.filter((l) => l.total).map((l) =>
+        k.path && k.path.length > 0 && section(t("sec_activities"), k.path.map((s) => h("div.ptrack" + skillClass(s.skill), null, h("h3", null, skillName(s.skill)), s.levels.filter((l) => l.total).map((l) =>
           h("details", null, h("summary", null, h("strong", null, t("level", { n: l.level })), h("span.count", null, meter(l.done, l.total), " ", t("prereqs_done", { a: l.done, b: l.total }))), h("ul.acts", null, l.items.map(activityRow))))))),
         k.attendance && section(t("attendance"), h("p", null, t("p_last", { date: k.attendance.last_visit ? dateDay(k.attendance.last_visit) : "–" })), attendancePart(k.attendance, false))),
       h("div", null, section(null, facts([
@@ -588,7 +621,7 @@ function renderParent() {
         k.workshops && [t("current_ws"), k.current ? workshopFact(k.current) : t(k.stage === "Онбординг" ? "no_current_onb" : "no_current")],
         k.workshops && [t("next_ws"), k.next ? workshopFact(k.next) : t("no_next")],
         k.workshops && [t("passed_ws"), h("strong.big", null, String(k.completed))],
-        [t("skills"), k.skills.length ? h("ul.plain", null, k.skills.map((s) => h("li", null, skillName(s)))) : t("p_skills_later")],
+        [t("skills"), k.skills.length ? h("ul.plain", null, k.skills.map((s) => h("li", null, skillLabel(s)))) : t("p_skills_later")],
         k.coach && [t("coach"), k.coach], k.pair_days && [t("pair"), `${daysText(k.pair_days)}, ${k.pair_time}`]])),
       k.workshops && k.workshops.length > 0 && section(t("sec_workshops"), h("ul.rows", null, k.workshops.map((w) => h("li", null, h("strong", null, w.title), workshopTag(w.status))))),
       k.schedule && section(t("p_upcoming"), h("ul.classes.compact", null, k.schedule.slice(0, 4).map((s) => classRow(s, false)))),
@@ -608,6 +641,7 @@ function renderCenter() {
   document.title = t("c_title");
   if (!center) return $app.replaceChildren(shell("login", h("h1", null, t("c_title")), form(t("sign_in"), [passwordField(t("c_code"), "code", "off")],
     async (v) => { await api("/api/center/login", { code: v.code }); center = await api("/api/center"); renderCenter(); })));
+  $app.className = "";
   const pool = center.learners.filter((l) => !coachPick || l.coach === coachPick);
   const rows = GROUPS[group] ? pool.filter(GROUPS[group]) : [];
   const detail = (l) => ({ blocked: l.blocked, pending: l.pending, missing: l.missing }[group] || []).join(", ");

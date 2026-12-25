@@ -37,6 +37,8 @@ PAGE = (WEB / "index.html", "text/html; charset=utf-8")
 PUBLIC = {"/": PAGE, "/parent": PAGE, "/center": PAGE,
           "/app.js": (WEB / "app.js", JS), "/i18n.js": (WEB / "i18n.js", JS),
           "/style.css": (WEB / "style.css", "text/css; charset=utf-8")}
+FONTS = {"/fonts/%s-%d.woff2" % (part, weight): WEB / "fonts" / ("%s-%d.woff2" % (part, weight))
+         for part in ("latin", "cyrillic", "cyrillic-ext") for weight in (400, 500, 700)}
 MAPS = {"/api/map/%d.%s" % (n, ext): (core.DATA_DIR / ("map_floor%d.%s" % (n, ext)), kind)
         for n in (2, 3) for ext, kind in (("svg", SVG), ("png", PNG))}
 
@@ -377,9 +379,10 @@ class Handler(BaseHTTPRequestHandler):
     def write_reply(self, status, kind, payload, cookies):
         self.send_response(status)
         headers = {
-            "Content-Type": kind, "Content-Length": str(len(payload)), "Cache-Control": "no-store",
+            "Content-Type": kind, "Content-Length": str(len(payload)),
+            "Cache-Control": "public, max-age=604800" if kind == "font/woff2" else "no-store",
             "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
-                                       "img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+                                       "img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
             "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
             "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
             "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Resource-Policy": "same-origin"}
@@ -446,6 +449,8 @@ class Handler(BaseHTTPRequestHandler):
         if url in PUBLIC:
             file, kind = PUBLIC[url]
             return self.send(200, kind, file.read_bytes())
+        if url in FONTS:
+            return self.send(200, "font/woff2", FONTS[url].read_bytes())
         with store.db() as con:
             if url == "/api/me":
                 return self.json(me_view(con, self.session(con, "learner")))
