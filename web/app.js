@@ -197,7 +197,7 @@ function openDialog(title, body, onclose) {
 function shell(cls, ...kids) {
   $app.className = "";
   return h("div.gate." + cls, null, h("div.gate-art", null, trajectory()),
-    h("div.gate-side", null, h("header.gate-top", null, h("span.brand", null, h("i"), t("app")), langButton()), h("main", null, kids), h("p.gate-note", null, t("demo_note"))));
+    h("div.gate-side", null, h("header.gate-top", null, h("span.brand", null, h("i"), t("app")), langButton()), h("main", null, kids), h("p.gate-note", { role: "contentinfo" }, t("demo_note"))));
 }
 function renderLogin(message) {
   document.title = t("app");
@@ -231,7 +231,7 @@ function renderLearner(keepScroll) {
         icon(n), h("span", null, t("nav_" + n)), n === "friends" && incoming > 0 && h("b.badge", null, String(incoming))))),
       langButton(),
       h("p.who", null, h("strong", null, me.profile.first_name + " " + me.profile.last_name), h("span", null, t("coach") + ": " + me.profile.coach)),
-      h("a.avatar", { href: "#me", "aria-label": t("nav_me"), "aria-current": page === "me" && "page" }, me.profile.first_name[0] + me.profile.last_name[0])),
+      h("a.avatar", { href: "#me", "aria-label": me.profile.first_name[0] + me.profile.last_name[0] + ", " + t("nav_me"), "aria-current": page === "me" && "page" }, me.profile.first_name[0] + me.profile.last_name[0])),
     h("main.page." + page, { tabindex: "-1" }, PAGES[page]()),
     h("footer", null, t("data_date")));
   if (keepScroll) {
@@ -467,15 +467,27 @@ function weekPart() {
     h("ol.strip", { "aria-hidden": "true" }, days.map((d, i) => { const s = rows.find((r) => r.date === d);
       return h("li" + (s ? ".busy" : "") + (d === me.today ? ".now" : ""), null, h("span", null, DAYS_SHORT[LANG][i]), h("b", null, String(toDate(d).getDate())), h("small", null, s ? s.time.slice(0, 5) : "")); })),
     rows.length ? h("ul.classes", null, rows.map((s) => classRow(s, true))) : h("p", null, t("no_classes")),
-    h("p", null, h("button.btn.quiet", { type: "button", onclick: downloadCalendar }, t("ics")))];
+    h("p", null, h("button.btn.quiet", { type: "button", onclick: downloadCalendar }, t("ics"))), h("p.hint", null, t("ics_d"))];
 }
-function downloadCalendar() {
-  const esc = (s) => s.replace(/[\\,;]/g, "\\$&"), at = (s, i) => s.date.replace(/-/g, "") + "T" + s.time.split("-")[i].replace(":", "") + "00";
-  const events = me.schedule.filter((s) => !s.past && !s.between_cycles).flatMap((s) => ["BEGIN:VEVENT", `UID:${s.date}@tumo-path`, "DTSTAMP:20261222T000000Z",
-    "DTSTART;TZID=Asia/Almaty:" + at(s, 0), "DTEND;TZID=Asia/Almaty:" + at(s, 1), "SUMMARY:TUMO: " + esc(classTitle(s)), "LOCATION:" + esc(placeText(s.place)), "END:VEVENT"]);
+const icsText = (s) => s.replace(/[\\,;]/g, "\\$&");
+function saveCalendar(file, events) {
   const zone = ["BEGIN:VTIMEZONE", "TZID:Asia/Almaty", "BEGIN:STANDARD", "DTSTART:20240301T000000", "TZOFFSETFROM:+0500", "TZOFFSETTO:+0500", "END:STANDARD", "END:VTIMEZONE"];
   const url = URL.createObjectURL(new Blob([["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//TUMO path//RU", ...zone, ...events, "END:VCALENDAR"].join("\r\n")], { type: "text/calendar" }));
-  h("a", { href: url, download: "tumo.ics" }).click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+  h("a", { href: url, download: file }).click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+/** Напоминание внутри события: телефон покажет его сам, без рассылок. */
+const alarm = (before, text) => ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + icsText(text), "TRIGGER:" + before, "END:VALARM"];
+/** Родителю: каждое воскресенье в 19:00 открыть недельную сводку. */
+function downloadWeekly(k) {
+  const sunday = isoOf(addDays(toDate(k.today), 6 - weekIndex(toDate(k.today)))).replace(/-/g, ""), title = t("p_rem_title", { name: k.first_name });
+  saveCalendar("tumo-weekly.ics", ["BEGIN:VEVENT", `UID:weekly-${k.id}@tumo-path`, "DTSTAMP:20261222T000000Z", `DTSTART;TZID=Asia/Almaty:${sunday}T190000`, `DTEND;TZID=Asia/Almaty:${sunday}T191500`,
+    "RRULE:FREQ=WEEKLY", "SUMMARY:" + icsText(title), "URL:" + location.origin + "/parent", "DESCRIPTION:" + location.origin + "/parent", ...alarm("PT0M", title), "END:VEVENT"]);
+}
+function downloadCalendar() {
+  const at = (s, i) => s.date.replace(/-/g, "") + "T" + s.time.split("-")[i].replace(":", "") + "00";
+  const events = me.schedule.filter((s) => !s.past && !s.between_cycles).flatMap((s) => ["BEGIN:VEVENT", `UID:${s.date}@tumo-path`, "DTSTAMP:20261222T000000Z",
+    "DTSTART;TZID=Asia/Almaty:" + at(s, 0), "DTEND;TZID=Asia/Almaty:" + at(s, 1), "SUMMARY:TUMO: " + icsText(classTitle(s)), "LOCATION:" + icsText(placeText(s.place)), ...alarm("-PT1H", "TUMO: " + classTitle(s)), "END:VEVENT"]);
+  saveCalendar("tumo.ics", events);
 }
 
 function attendancePart(a, own) {
@@ -611,7 +623,7 @@ function renderParent() {
       h("h1", null, name(k)),
       k.status === "Freeze" ? h("div.note.bad", null, h("strong", null, t("alert_frozen")), h("p", null, t("p_frozen"))) : k.freeze && k.freeze.risk && h("div.note.warn", null, h("strong", null, t("alert_risk")), h("p", null, t("p_risk"))),
       h("div.columns", null, h("div", null,
-        lines.length > 0 && section(weekTitle, h("ul.week", null, lines.map((l) => h("li", null, l))), h("button.btn.quiet.no-print", { type: "button", onclick: () => copyText([name(k), weekTitle, ...lines].join("\n")) }, t("p_week_copy")), h("p.hint", null, t("p_week_hint"))),
+        lines.length > 0 && section(weekTitle, h("ul.week", null, lines.map((l) => h("li", null, l))), h("div.btns.no-print", null, h("button.btn.quiet", { type: "button", onclick: () => copyText([name(k), weekTitle, ...lines].join("\n")) }, t("p_week_copy")), h("button.btn.quiet", { type: "button", onclick: () => downloadWeekly(k) }, t("p_rem"))), h("p.hint", null, t("p_week_hint"))),
         k.orientation && section(t("p_onb"), h("p", null, t("p_onb_left", { a: onbDone, b: 11 - onbDone })), meter(onbDone, 11)),
         k.path && k.path.length > 0 && section(t("sec_activities"), k.path.map((s) => h("div.ptrack" + skillClass(s.skill), null, h("h3", null, skillName(s.skill)), s.levels.filter((l) => l.total).map((l) =>
           h("details", null, h("summary", null, h("strong", null, t("level", { n: l.level })), h("span.count", null, meter(l.done, l.total), " ", t("prereqs_done", { a: l.done, b: l.total }))), h("ul.acts", null, l.items.map(activityRow))))))),

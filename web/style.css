@@ -37,11 +37,11 @@ main:focus { outline: none; }
 .brand { display: inline-flex; align-items: center; gap: .55rem; color: inherit; text-decoration: none; font-weight: 700; letter-spacing: -.01em; min-height: 40px; }
 .brand i { width: 22px; height: 22px; border-radius: 50%; border: 5px solid var(--brand); background: radial-gradient(circle, var(--brand) 0 2.5px, transparent 3px); flex: none; }
 .lang { margin-left: auto; background: none; border: 1px solid var(--line); border-radius: 8px; font-weight: 500; min-height: 40px; padding: 0 .9rem; cursor: pointer; font-size: .9rem; }
-.avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--brand); color: var(--ink); display: grid; place-items: center; text-decoration: none; font-weight: 700; font-size: .85rem; flex: none; }
+.avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--brand); color: var(--ink); display: grid; place-items: center; text-decoration: none; font-weight: 700; font-size: .875rem; flex: none; }
 .top nav { display: flex; gap: .25rem; margin-left: 1rem; }
 .top nav a { color: var(--ink); text-decoration: none; padding: .5rem .8rem; border-radius: 10px; position: relative; display: flex; align-items: center; gap: .85rem; font-weight: 400; }
 .top nav a:hover { background: var(--brand-bg); } .top nav a[aria-current] { background: var(--brand-mid); font-weight: 700; }
-.badge { background: #E5484D; color: #fff; border-radius: 99px; font-size: .8125rem; padding: 0 .4rem; margin-left: .35rem; }
+.badge { background: #E5484D; color: #fff; border-radius: 99px; font-size: .875rem; line-height: 1.35; padding: 0 .42rem; margin-left: .35rem; }
 .page { max-width: 1112px; margin: 0 auto; padding: 1.75rem 1rem 2rem; }
 footer { text-align: center; color: var(--muted); font-size: .9375rem; padding: 1rem 1rem 2rem; }
 .columns { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
@@ -157,5 +157,5 @@ dialog { border: 0; padding: 0; border-radius: 18px; width: min(680px, calc(100v
   .chip { padding: .35rem .7rem; border-radius: 14px; line-height: 1.25; text-align: left; min-height: 48px; }
   .rows > li:has(> .tag) > div:first-child { flex-basis: 100%; }
 }
-@media (max-width: 350px) { .top nav a { font-size: .78rem; letter-spacing: -.03em; } }
+@media (max-width: 350px) { .top:not(.parent) nav { padding-left: 0; padding-right: 0; } .top nav a { padding-left: 0; padding-right: 0; letter-spacing: -.035em; } }
 @media (max-width: 860px) { .gate { grid-template-columns: minmax(0, 1fr); grid-template-rows: 96px 1fr; } .gate main { margin: 0 auto auto; } }
