@@ -8,6 +8,7 @@
 import json
 import os
 import sqlite3
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -17,6 +18,8 @@ from contextlib import contextmanager
 ON = bool(os.environ.get("VERCEL"))
 TOKEN = os.environ.get("BLOB_READ_WRITE_TOKEN", "")      # ключ создаёт Vercel, в файлах проекта его нет
 SEED = "seed-1.db"                                       # начальная база: хеши считаются один раз
+
+QUEUE = threading.Lock()
 
 
 class Conflict(Exception):

@@ -409,7 +409,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def run(self, action):
         self.body = None
-        for attempt in range(6):
+        for attempt in range(12):
             self.reply = None
             try:
                 action()
@@ -417,7 +417,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(e.body, e.status)
             except cloud.Conflict:                  # другой запрос записал раньше: повторяем на свежих данных
                 self.json({"error": "server"}, 503)
-                time.sleep(random.uniform(0.05, 0.2) * (attempt + 1))
+                time.sleep(random.uniform(0.05, 0.2) * (attempt + 1))        # всего до 10 секунд
                 continue
             except (BrokenPipeError, ConnectionResetError, TimeoutError):
                 return
@@ -436,7 +436,10 @@ class Handler(BaseHTTPRequestHandler):
     do_HEAD = do_GET
 
     def do_POST(self):
-        self.run(self.post)
+        if not cloud.ON:
+            return self.run(self.post)
+        with cloud.QUEUE:                       # изменения идут по одному, чтобы реже мешать друг другу
+            self.run(self.post)
 
     def get(self):
         url = urlsplit(self.path).path
@@ -524,16 +527,15 @@ class Handler(BaseHTTPRequestHandler):
             LOGIN_IP.take(con, ip)
             LOGIN_USER.take(con, username)
             acc = con.execute("SELECT * FROM account WHERE username=?", (username,)).fetchone()
-        ok = store.check_hash(password, acc["pass_hash"] if acc else store.DUMMY_HASH) and acc is not None
-        with store.db() as con:
+            ok = store.check_hash(password, acc["pass_hash"] if acc else store.DUMMY_HASH) and acc is not None
             if acc:
                 con.execute("INSERT INTO login_log VALUES (?,?,?,?)", (acc["learner_id"], store.now(), int(ok), device))
-            if ok:
-                LOGIN_USER.clear(con, username)
-                LOGIN_IP.clear(con, ip)
-                token = open_session(con, "learner", acc["learner_id"], device)
-        if not ok:
-            raise ApiError(401, "wrong_login")      # одинаково для неверного логина и пароля
+                con.commit()                    # запись остаётся в журнале и при неверном пароле
+            if not ok:
+                raise ApiError(401, "wrong_login")      # одинаково для неверного логина и пароля
+            LOGIN_USER.clear(con, username)
+            LOGIN_IP.clear(con, ip)
+            token = open_session(con, "learner", acc["learner_id"], device)
         self.json({"ok": True}, cookies=[self.set_cookie("learner", token)])
 
     def parent_open(self, con, body):

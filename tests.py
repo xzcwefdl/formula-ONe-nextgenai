@@ -217,7 +217,7 @@ class Security(unittest.TestCase):
         name = core.data().accounts[10]["username"]
         with ThreadPoolExecutor(8) as pool:
             codes = list(pool.map(lambda _: self.client().login(name, "bad"), range(8)))
-        self.assertLessEqual(codes.count(401), 5, codes)
+        self.assertEqual((codes.count(401), codes.count(429)), (5, 3), codes)
         kid = self.client(core.data().accounts[11]["username"])
         with ThreadPoolExecutor(3) as pool:
             made = list(pool.map(lambda _: self.link(kid)["token"], range(3)))
